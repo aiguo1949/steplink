@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">让电脑端在任务里说一句话，就能在这台手机上打开应用、点按界面、输入文字。不打开也能用，但只能收发任务、不能操作界面。</string>
+</resources>

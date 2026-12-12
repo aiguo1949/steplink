@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StepLink 工具箱</title>
+<link rel="stylesheet" href="app.css" />
+<style>
+  body.tool { overflow: auto; }
+  .tw { display: flex; height: calc(100vh - 46px - 24px); }
+  .tside { width: 176px; background: #171a20; border-right: 1px solid #262b34; padding: 10px; flex: none; }
+  .tside .tab { padding: 9px 11px; border-radius: 8px; color: #b9c0cd; cursor: pointer; font-size: 13px; margin-bottom: 4px; }
+  .tside .tab:hover { background: #1c2027; }
+  .tside .tab.on { background: #222a3a; color: #fff; }
+  .tmain { flex: 1; overflow: auto; padding: 14px 18px; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .crumb { color: #9aa3b2; font-size: 12px; cursor: pointer; }
+  .crumb b { color: #dbe3f0; font-weight: 500; }
+  table.fl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.fl th { text-align: left; color: #7b8494; font-weight: 400; font-size: 11px; padding: 6px 8px; border-bottom: 1px solid #262b34; }
+  table.fl td { padding: 7px 8px; border-bottom: 1px solid #1e232b; }
+  table.fl tr:hover td { background: #171a20; }
+  .nm { cursor: pointer; color: #dbe3f0; }
+  .nm.dir { color: #8fb8ff; }
+  .ops { white-space: nowrap; }
+  .ops button { margin-right: 4px; }
+  .card { background: #171a20; border: 1px solid #262b34; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .big { font-size: 22px; font-weight: 600; }
+  .sub { color: #7b8494; font-size: 11px; }
+  .meter { height: 6px; background: #262b34; border-radius: 999px; overflow: hidden; margin: 6px 0; }
+  .meter i { display: block; height: 100%; background: linear-gradient(90deg,#5b8cff,#34d399); }
+  .rowb { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; border-bottom: 1px solid #1e232b; }
+  .clipitem { border-bottom: 1px solid #1e232b; padding: 8px 0; font-size: 12px; }
+  .clipitem pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; color: #b9c8e8; font-family: Consolas, monospace; }
+  .mono2 { font-family: Consolas, monospace; }
+</style>
+</head>
+<body class="tool">
+<div id="toasts"></div>
+<header class="topbar">
+  <div class="brand"><span class="logo">SL</span> StepLink 工具箱</div>
+  <div class="topmid"><span class="pill room">房间 <b id="roomChip">-</b></span></div>
+  <div class="topright">
+    <a class="ghost" href="/" style="text-decoration:none;line-height:26px">返回会话</a>
+    <span class="verline" id="verText">v0.5.0</span>
+  </div>
+</header>
+
+<div class="tw">
+  <div class="tside">
+    <div class="tab on" data-view="files">文件管理</div>
+    <div class="tab" data-view="space">空间分析</div>
+    <div class="tab" data-view="dupes">重复文件</div>
+    <div class="tab" data-view="clip">剪贴板历史</div>
+    <div class="tab" data-view="export">会话导出</div>
+  </div>
+  <div class="tmain" id="tmain"></div>
+</div>
+
+<footer class="statusbar"><span id="statusLeft">就绪</span><span class="spacer"></span><span class="mono" id="statusRight"></span></footer>
+
+<script src="common.js"></script>
+<script src="tool.js"></script>
+</body>
+</html>

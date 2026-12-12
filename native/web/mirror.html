@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>手机操控</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1015; color: #e6ebf3;
+    font-family: -apple-system, "Microsoft YaHei", sans-serif; overflow: hidden; }
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  #bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: #171b22; border-bottom: 1px solid #262d38; font-size: 12px; }
+  #name { font-weight: 600; }
+  #hint { flex: 1; color: #e0a72a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+    background: #05070a; overflow: hidden; }
+  #screen { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair;
+    display: none; user-select: none; -webkit-user-drag: none; }
+  #screen.on { display: block; }
+  #cv { max-width: 100%; max-height: 100%; object-fit: contain; cursor: crosshair;
+    display: none; background: #000; }
+  #cv.on { display: block; }
+  #foot { display: flex; gap: 8px; padding: 8px 10px; background: #171b22;
+    border-top: 1px solid #262d38; }
+  #foot button { flex: 1; height: 38px; border-radius: 9px; cursor: pointer; font-size: 12px;
+    background: #1c2027; color: #c3ccda; border: 1px solid #262d38; }
+  #foot button:hover { border-color: #3d7bff; color: #fff; }
+  #kb { padding: 6px 10px 10px; background: #171b22; border-top: 1px solid #262d38; }
+  #kbi { width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px; font-size: 12px;
+    background: #0f1319; color: #e6ebf3; border: 1px solid #262d38; border-radius: 8px; outline: none; }
+  #kbi:focus { border-color: #3d7bff; }
+  #tip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: #8b93a3; text-align: center; padding: 20px; line-height: 1.7;
+    pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bar">
+    <span id="name">手机</span>
+    <span id="hint"></span>
+    <span id="mode" style="color:#8b93a3"></span>
+  </div>
+  <div id="stage">
+    <img id="screen" alt="手机画面" />
+    <canvas id="cv"></canvas>
+    <div id="tip">正在连接…</div>
+  </div>
+  <div id="foot">
+    <button data-key="back">◁ 返回</button>
+    <button data-key="home">○ 主页</button>
+    <button data-key="recents">□ 多任务</button>
+  </div>
+  <div id="kb">
+    <input id="kbi" type="text" autocomplete="off" spellcheck="false"
+           placeholder="先用鼠标点手机上的输入框，然后在这里打字（支持中文输入法）" />
+  </div>
+</div>
+<script>
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var dev = qs.get('device') || '';
+  var devName = qs.get('name') || '手机';
+  var img = document.getElementById('screen');
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var tipEl = document.getElementById('tip');
+  function setTip(t) {
+    if (!t) { tipEl.textContent = ''; tipEl.style.display = 'none'; return; }
+    tipEl.style.display = 'flex';
+    tipEl.textContent = t;
+  }
+  var hintEl = document.getElementById('hint');
+  var modeEl = document.getElementById('mode');
+  var vw = 0, vh = 0;          // 手机画面原始尺寸
+  var mode = '';               // h264 / mjpeg / shot
+
+  document.getElementById('name').textContent = devName;
+  document.title = devName + ' · 操控';
+
+  function hint(t) { hintEl.textContent = t || ''; }
+  function tip(t) { setTip(t); }
+  function setMode(t) { modeEl.textContent = t || ''; }
+
+  // ---------- 操作 ----------
+  function picSize() {
+    var el = activeEl();
+    return { w: vw || el.naturalWidth || 720, h: vh || el.naturalHeight || 1600 };
+  }
+
+  function ctrl(qsStr) {
+    // cw/ch 是当前画面尺寸，手机端据此把坐标换算成真实屏幕坐标
+    // 跨网走连续图时 vw/vh 拿不到，就用 img 自己解出来的尺寸
+    var ps = picSize();
+    if (ps.w > 0 && ps.h > 0) qsStr += '&cw=' + ps.w + '&ch=' + ps.h;
+    return fetch('/api/phone/ctrl?' + qsStr + '&device=' + encodeURIComponent(dev))
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false }; })
+      .then(function (j) {
+        if (j && j.ok === false && j.error) hint(j.error);
+        if (mode === 'shot') setTimeout(shot, 120);
+        return j;
+      });
+  }
+
+  function activeEl() {
+    return (cv.classList.contains('on')) ? cv : img;
+  }
+
+  // 画面在窗口里按比例居中显示，四周可能留黑边；点按必须按画面实际矩形算，
+  // 不能按元素边框算，否则越靠边偏得越多
+  function viewRect() {
+    var el = activeEl();
+    var r = el.getBoundingClientRect();
+    var w = vw || el.naturalWidth || 720;
+    var h = vh || el.naturalHeight || 1600;
+    if (!r.width || !r.height || !w || !h) return null;
+    var sc = Math.min(r.width / w, r.height / h);
+    var dw = w * sc, dh = h * sc;
+    return { left: r.left + (r.width - dw) / 2, top: r.top + (r.height - dh) / 2,
+             dw: dw, dh: dh, w: w, h: h };
+  }
+
+  function pointOf(ev) {
+    var v = viewRect();
+    if (!v) return null;
+    var x = (ev.clientX - v.left) / v.dw * v.w;
+    var y = (ev.clientY - v.top) / v.dh * v.h;
+    if (x < -2 || y < -2 || x > v.w + 2 || y > v.h + 2) return null;  // 黑边上不动作
+    return { x: Math.max(0, Math.min(v.w - 1, Math.round(x))),
+             y: Math.max(0, Math.min(v.h - 1, Math.round(y))),
+             w: v.w, h: v.h };
+  }
+
+  var down = null;
+  function bindPointer(el) {
+  el.addEventListener('pointerdown', function (ev) {
+    down = pointOf(ev);
+    if (down && img.setPointerCapture) img.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  });
+  el.addEventListener('pointerup', function (ev) {
+    if (!down) return;
+    var up = pointOf(ev), p0 = down;
+    down = null;
+    ev.preventDefault();
+    if (!up) return;
+    var dx = up.x - p0.x, dy = up.y - p0.y;
+    if (Math.sqrt(dx * dx + dy * dy) < 12) {
+      ctrl('act=tap&x=' + p0.x + '&y=' + p0.y);
+    } else {
+      var ms = Math.min(600, 120 + Math.round(Math.sqrt(dx * dx + dy * dy) / 2));
+      ctrl('act=swipe&x1=' + p0.x + '&y1=' + p0.y + '&x2=' + up.x + '&y2=' + up.y + '&ms=' + ms);
+    }
+  });
+  el.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    var p = pointOf(ev);
+    if (!p) return;
+    var step = Math.round(p.h * 0.45), cx = Math.round(p.w / 2);
+    if (ev.deltaY > 0) {
+      ctrl('act=swipe&x1=' + cx + '&y1=' + Math.round(p.h * 0.75) +
+        '&x2=' + cx + '&y2=' + (Math.round(p.h * 0.75) - step) + '&ms=200');
+    } else {
+      ctrl('act=swipe&x1=' + cx + '&y1=' + Math.round(p.h * 0.3) +
+        '&x2=' + cx + '&y2=' + (Math.round(p.h * 0.3) + step) + '&ms=200');
+    }
+  }, { passive: false });
+  }
+  bindPointer(img);
+  bindPointer(cv);
+
+  // ---------- 电脑键盘直接打进手机输入框 ----------
+  var kbi = document.getElementById('kbi');
+  var prevVal = '';
+  var sendTimer = null, pending = '';
+
+  function flushPending() {
+    sendTimer = null;
+    if (!pending) return;
+    var t = pending; pending = '';
+    ctrl('act=text&t=' + encodeURIComponent(t));
+  }
+
+  // 连续按键合并成一次请求，打字快也不卡
+  function sendText(t) {
+    pending += t;
+    if (sendTimer) return;
+    sendTimer = setTimeout(flushPending, 60);
+  }
+
+  function sendDel(n) {
+    if (n > 0) ctrl('act=text&del=' + n);
+  }
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.target === kbi) return;                   // 输入条自己处理
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return; // 顺手保留浏览器快捷键
+    if (ev.key === 'Backspace') { ev.preventDefault(); sendDel(1); return; }
+    if (ev.key === 'Enter') { ev.preventDefault(); ctrl('act=text&enter=1'); return; }
+    if (ev.key === 'Tab') { ev.preventDefault(); ctrl('act=key&name=recents'); return; }
+    if (ev.key && ev.key.length === 1) { ev.preventDefault(); sendText(ev.key); }
+  });
+
+  kbi.addEventListener('input', function () {
+    var v = kbi.value;
+    if (v.length >= prevVal.length && v.indexOf(prevVal) === 0) {
+      if (v.length > prevVal.length) sendText(v.slice(prevVal.length));
+    } else if (prevVal.indexOf(v) === 0) {
+      sendDel(prevVal.length - v.length);
+    } else {
+      // 粘贴或整段替换：先删掉旧的再打新的
+      sendDel(prevVal.length);
+      if (v) setTimeout(function () { sendText(v); }, 80);
+    }
+    prevVal = v;
+  });
+
+  kbi.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      ctrl('act=text&enter=1');
+      kbi.value = '';
+      prevVal = '';
+    }
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('#foot button'), function (b) {
+    b.addEventListener('click', function () {
+      ctrl('act=key&name=' + b.getAttribute('data-key'));
+    });
+  });
+
+  // ---------- 画面：优先 H.264，其次 MJPEG，最后截图 ----------
+  var h264Try = 0;
+
+  // 断流后先重连两次：静止画面、切后台都会让流短暂中断，不该马上降级
+  function retryH264(why) {
+    h264Try++;
+    if (h264Try <= 2) {
+      hint('H.264 断了，重连第 ' + h264Try + ' 次…');
+      try { if (window.__dec) { window.__dec.close(); window.__dec = null; } } catch (e) {}
+      setTimeout(startH264, 900);
+      return;
+    }
+    hint('H.264 中断：' + (why || '未知'));
+    fallbackMode();
+  }
+
+  // 按手机当前真实模式决定退到哪一档
+  function fallbackMode() {
+    fetch('/api/phone/cast/state?device=' + encodeURIComponent(dev))
+      .then(function (r) { return r.json(); })
+      .catch(function () { return {}; })
+      .then(function (j) {
+        if (j && j.h264 === false) startMjpeg('手机走的是截图模式');
+        else startShot('投屏断了');
+      });
+  }
+
+  function startH264() {
+    if (shotTimer) { clearInterval(shotTimer); shotTimer = null; }
+    if (!('VideoDecoder' in window)) { startMjpeg('浏览器不支持 WebCodecs'); return; }
+    setMode('H.264');
+    var dec = null, stopped = false;
+
+    function show() { img.classList.add('on'); tip(''); }
+
+    var reader = null;
+    fetch('/api/phone/casth264?device=' + encodeURIComponent(dev))
+      .then(function (resp) {
+        if (!resp.ok || !resp.body) throw new Error('http ' + resp.status);
+        var ct = resp.headers.get('Content-Type') || '';
+        if (ct.indexOf('json') >= 0) throw new Error('json');   // 手机上没开投屏
+        if (ct.indexOf('multipart') >= 0) {
+          // 跨网时手机只能用 JPEG 推帧，这里退回连续图显示，别再走 H.264 解码
+          stopped = true;
+          hint('跨网投屏中');
+          setMode('跨网 MJPEG');
+          cv.classList.remove('on');
+          img.onerror = function () {
+            img.onerror = null;
+            startShot('跨网画面断了');
+          };
+          img.src = '/api/phone/casth264?device=' + encodeURIComponent(dev) + '&t=' + Date.now();
+          img.classList.add('on');
+          tip('');
+          return;
+        }
+        reader = resp.body.getReader();
+        hint('H.264 投屏中');
+        return pump();
+      })
+      .catch(function (e) {
+        if (stopped) return;
+        retryH264(e && e.message);
+      });
+
+    function createDecoder() {
+      // 各家编码器档位不同，逐个试；WebCodecs 允许 SPS/PPS 随关键帧一起给
+      var cands = ['avc1.640028', 'avc1.4D401E', 'avc1.42E01E'];
+      for (var i = 0; i < cands.length; i++) {
+        try {
+          var d = new VideoDecoder({
+            output: function (frame) {
+              vw = frame.displayWidth || vw;
+              vh = frame.displayHeight || vh;
+              drawFrame(frame);
+              frame.close();
+            },
+            error: function () { retryH264('解码器报错'); }
+          });
+          d.configure({ codec: cands[i], optimizeForLatency: true });
+          return d;
+        } catch (e) { /* 试下一个 */ }
+      }
+      return null;
+    }
+
+    function drawFrame(frame) {
+      if (cv.width !== frame.displayWidth || cv.height !== frame.displayHeight) {
+        cv.width = frame.displayWidth;
+        cv.height = frame.displayHeight;
+      }
+      ctx.drawImage(frame, 0, 0);
+      img.classList.remove('on');
+      cv.classList.add('on');
+      tip('');
+    }
+
+    function pump() {
+      return reader.read().then(function (r) {
+        if (r.done) throw new Error('stream end');
+        var chunk = r.value;
+        buf = concat(buf, chunk);
+        while (buf.length >= 4) {
+          var len = (buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3];
+          if (len <= 0 || len > 8 * 1024 * 1024) { buf = buf.slice(4); continue; }
+          if (buf.length < 4 + len) break;
+          var nal = buf.slice(4, 4 + len);
+          buf = buf.slice(4 + len);
+          feed(nal);
+        }
+        return pump();
+      });
+    }
+
+    var buf = new Uint8Array(0);
+    function concat(a, b) {
+      var out = new Uint8Array(a.length + b.length);
+      out.set(a, 0); out.set(b, a.length);
+      return out;
+    }
+
+    function feed(nal) {
+      if (!dec) {
+        dec = createDecoder();
+        if (!dec) { hint('浏览器解不了 H.264'); startMjpeg(); return; }
+      }
+      try {
+        dec.decode(new EncodedVideoChunk({
+          type: isKey(nal) ? 'key' : 'delta',
+          timestamp: performance.now() * 1000,
+          data: nal
+        }));
+      } catch (e) { /* 偶尔的配置帧解不了，跳过 */ }
+    }
+
+    // 简单判断关键帧：找 0x65 (IDR) 的 NAL 头
+    function isKey(nal) {
+      for (var i = 0; i + 4 < nal.length && i < 64; i++) {
+        if (nal[i] === 0 && nal[i + 1] === 0 && nal[i + 2] === 1) {
+          var t = nal[i + 3] & 0x1F;
+          if (t === 5) return true;   // IDR
+          if (t === 7) return true;   // SPS 开头的帧也当关键帧
+        }
+      }
+      return false;
+    }
+
+    function restart() {
+      stopped = true;
+      try { dec && dec.close(); } catch (e) {}
+      dec = null;
+      retryH264('流被重置');
+    }
+  }
+
+  function startMjpeg(why) {
+    setMode('MJPEG');
+    cv.classList.remove('on');
+    hint(why ? (why + '，改用 MJPEG') : '连续画面');
+    img.classList.add('on');
+    img.onerror = function () {
+      img.onerror = null;
+      startShot('投屏没开');
+    };
+    img.src = '/api/phone/castmjpg?device=' + encodeURIComponent(dev) + '&t=' + Date.now();
+  }
+
+  var shotTimer = null;
+  function startShot(why) {
+    setMode('截图');
+    cv.classList.remove('on');
+    hint((why ? why + '，' : '') + '用截图模式');
+    if (shotTimer) clearInterval(shotTimer);
+    shot();
+    shotTimer = setInterval(shot, 450);
+  }
+
+  var shotBusy = false;
+  function shot() {
+    if (shotBusy) return;
+    shotBusy = true;
+    var probe = new Image();
+    probe.onload = function () {
+      vw = probe.naturalWidth || vw;
+      vh = probe.naturalHeight || vh;
+      img.src = probe.src;
+      img.classList.add('on');
+      tip('');
+      shotBusy = false;
+    };
+    probe.onerror = function () {
+      shotBusy = false;
+      tip('读不到画面。手机上点「投屏给电脑」后这里会自动变快。');
+    };
+    probe.src = '/api/phone/screen.jpg?device=' + encodeURIComponent(dev) + '&w=720&q=60&t=' + Date.now();
+  }
+
+  // ---------- 窗口：竖屏、贴右边、记住上次位置和大小 ----------
+  function geomKey() { return 'steplink.mirror.geom'; }
+
+  function loadGeom() {
+    try { return JSON.parse(localStorage.getItem(geomKey()) || 'null'); } catch (e) { return null; }
+  }
+
+  function applyGeom() {
+    var g = loadGeom();
+    if (!g || !g.w || !g.h) return;
+    try {
+      window.resizeTo(g.w, g.h);
+      if (g.x !== undefined && g.y !== undefined) window.moveTo(g.x, g.y);
+    } catch (e) { /* 浏览器不让动就保持默认 */ }
+  }
+
+  function saveGeom() {
+    try {
+      localStorage.setItem(geomKey(), JSON.stringify({
+        w: window.outerWidth, h: window.outerHeight,
+        x: window.screenX, y: window.screenY
+      }));
+    } catch (e) {}
+  }
+
+  var geomTimer = null;
+  window.addEventListener('resize', function () {
+    if (geomTimer) clearTimeout(geomTimer);
+    geomTimer = setTimeout(saveGeom, 500);
+  });
+  window.addEventListener('beforeunload', saveGeom);
+  applyGeom();
+
+  // 连上就先请手机弹授权，然后每秒问一次直到投屏起来
+  function pollCast(tries) {
+    fetch('/api/phone/cast/state?device=' + encodeURIComponent(dev))
+      .then(function (r) { return r.json(); })
+      .catch(function () { return {}; })
+      .then(function (j) {
+        if (j && j.running && (j.age === undefined || j.age < 0 || j.age < 4000)) {
+          startH264();
+          setTimeout(function () {
+            if (!cv.classList.contains('on') && !img.classList.contains('on')) startMjpeg('H.264 没出画面');
+          }, 8000);
+          return;
+        }
+        if (tries === 20) startShot('等待手机授权');   // 先给个能看的画面
+        if (tries > 0) {
+          tip('手机上已经弹出申请，点「立即开始」\n之后这里直接出实时画面，不用再点');
+          setTimeout(function () { pollCast(tries - 1); }, 1500);
+        } else if (mode !== 'shot') {
+          startShot('没拿到投屏授权');
+        }
+      });
+  }
+
+  tip('正在请手机授权…');
+  fetch('/api/phone/cast/start?device=' + encodeURIComponent(dev))
+    .then(function (r) { return r.json(); })
+    .catch(function () { return {}; })
+    .then(function (j) {
+      if (j && j.ok === false && j.error) hint(j.error);
+      pollCast(20);
+    });
+
+  window.addEventListener('beforeunload', function () {
+    if (shotTimer) clearInterval(shotTimer);
+  });
+})();
+</script>
+</body>
+</html>

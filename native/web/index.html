@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StepLink</title>
+<link rel="stylesheet" href="app.css" />
+<script>
+/* 版本哨兵：内联在页面里，不受 js 缓存影响。
+   中转端更新后进程会用新版本起来，这里一发现版本变了就整页重载，
+   不会出现「点了更新还停在旧界面」。 */
+(function () {
+  var meta = document.querySelector('meta[name="sl-ver"]');
+  var seen = meta ? (meta.getAttribute('content') || '') : '';
+  if (!seen) seen = null;
+  function tick() {
+    fetch('/api/status?_=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var v = j && j.version ? String(j.version) : '';
+        if (!v) return;
+        if (seen === null) { seen = v; return; }
+        if (v !== seen) {
+          // 换一个带版本参数的地址重载：浏览器不会再把旧页面从缓存里拿出来
+          location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+        }
+      })
+      .catch(function () {});
+  }
+  setInterval(tick, 4000);
+  setTimeout(tick, 1200);
+})();
+</script>
+</head>
+<body class="desk">
+<div id="toasts"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">SL</span> StepLink</div>
+  <div class="topmid">
+    <span class="pill room">房间 <b id="roomChip">-</b></span>
+    <span class="pill muted" id="lanPill"><span class="dot off" id="lanDot"></span><span id="lanText">内网：检测中</span></span>
+    <span class="pill muted" id="wanPill"><span class="dot off" id="wanDot"></span><span id="wanText">外网：检测中</span></span>
+
+  </div>
+  <div class="topright">
+    <input type="file" id="fileInput" hidden />
+    <span class="verline" id="verText">v0.5.0</span>
+    <button class="updbtn" id="updBtn" title="检查更新">更新</button>
+  </div>
+</header>
+
+<div class="main">
+  <aside class="side">
+    <div class="devcard">
+      <div class="devhead"><span class="dot on"></span> 设备</div>
+      <div id="deviceList" class="devlist"></div>
+    </div>
+
+    <nav class="nav">
+      <div class="navitem active" data-nav="home"><i>⌂</i>首页</div>
+      <div class="navgroup">工作</div>
+      <div class="navitem" data-nav="notify"><i>◆</i>消息与通知<span class="navbadge" id="notifyBadge" hidden>0</span></div>
+      <div class="navitem" data-nav="im"><i>◎</i>聊天与传输</div>
+      <div class="navitem" data-nav="tasks"><i>☰</i>Amoo 任务<span class="navbadge" id="taskBadge" hidden>0</span></div>
+      <div class="navgroup">通信</div>
+      <div class="navitem" data-nav="calls"><i>☏</i>通话</div>
+      <div class="navitem" data-nav="sms"><i>✉</i>短信</div>
+      <div class="navgroup">设备</div>
+      <div class="navitem" data-nav="gallery"><i>▧</i>图库</div>
+      <div class="navitem" data-nav="files"><i>▨</i>文件</div>
+      <div class="navitem" data-nav="calendar"><i>▦</i>日历</div>
+      <div class="navitem" data-nav="weather"><i>☀</i>天气</div>
+      <div class="navgroup">其他</div>
+      <div class="navitem" data-nav="brain"><i>◍</i>电脑大脑</div>
+      <div class="navitem" data-nav="term"><i>▮</i>终端</div>
+      <div class="navitem" data-nav="studio"><i>▤</i>studio stepx</div>
+      <div class="navitem" data-nav="settings"><i>⚙</i>设置</div>
+    </nav>
+  </aside>
+
+  <section class="list">
+    <div class="listtop">
+      <input id="search" class="search" placeholder="搜索设备或消息" />
+      <div class="chips">
+        <span class="chip on" data-filter="all">全部</span>
+        <span class="chip" data-filter="notice">通知</span>
+        <span class="chip" data-filter="chat">聊天</span>
+      </div>
+    </div>
+    <div id="msgList" class="rows"></div>
+  </section>
+
+  <section class="msgwrap" id="setPanel">
+    <div class="mhead" id="setHead"></div>
+    <div class="mbody" id="setBody"></div>
+  </section>
+
+  <section class="msgwrap" id="imPanel">
+    <div class="mhead" id="imHead"></div>
+    <div class="mbody" id="imBody"></div>
+  </section>
+
+  <section class="msgwrap" id="msgPanel">
+    <div class="mhead" id="msgHead"></div>
+    <div class="mtabs" id="msgTabs"></div>
+    <div class="mbody" id="msgBody"></div>
+  </section>
+
+  <section class="homewrap" id="homePanel">
+    <div class="homehead">
+      <div>
+        <div class="hometitle">首页</div>
+        <div class="homesub" id="homeSub">正在读取…</div>
+      </div>
+      <div class="taskactions">
+        <button class="ghost" id="homeRefresh">刷新</button>
+      </div>
+    </div>
+    <div class="homebody">
+      <div class="hcards" id="homeCards"></div>
+    </div>
+  </section>
+
+  <section class="taskwrap" id="phonePanel" hidden>
+    <div class="chathead">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <button class="ghost" id="phoneBack" hidden>返回</button>
+        <div style="min-width:0">
+          <div class="chatname" id="phoneTitle">手机数据</div>
+          <div class="chatsub" id="phoneSub">读取中…</div>
+          <div class="chatsub" id="phoneDevPicker"></div>
+        </div>
+      </div>
+      <div class="taskactions">
+        <button class="ghost" id="phoneRefresh">刷新</button>
+      </div>
+    </div>
+    <div class="tasklist" id="phoneList"></div>
+  </section>
+
+  <section class="taskwrap" id="taskPanel" hidden>
+    <div class="taskdevbar">
+      <div class="taskdevlist" id="taskDevBar"></div>
+      <div class="taskactions">
+        <button class="ghost" id="taskRefresh">刷新</button>
+      </div>
+    </div>
+    <div class="taskmain">
+      <div class="taskcol">
+        <div class="taskcolhead">
+          <span id="taskColTitle">任务</span>
+          <span class="taskcolstats" id="taskStats"></span>
+          <button class="ghost" id="taskNew" title="新建任务">＋ 新建</button>
+        </div>
+        <div class="tasklist" id="taskList"></div>
+      </div>
+      <div class="taskdetail">
+        <div class="tdhead">
+          <div style="min-width:0">
+            <div class="tdtitle" id="tdTitle">选择一条任务</div>
+            <div class="tdsub" id="tdSub">左边点一条任务，这里看执行过程和接着聊</div>
+          </div>
+          <div class="taskactions"></div>
+        </div>
+        <div class="tdchat" id="taskChat">
+          <div class="tdempty">还没有选中任务<br/>左边点一条，或在下面写一条新任务</div>
+        </div>
+        <div class="tdqueue" id="taskQueue" hidden></div>
+        <div class="tdpending" id="taskPending" hidden></div>
+        <div class="composer taskcomposer">
+          <button class="ghost plusbtn" id="taskAttach" title="加图片或文件（也可以直接拖进来）">＋</button>
+          <input type="file" id="taskFilePick" hidden />
+          <textarea id="taskInput" class="taskinput" rows="1" placeholder="写一条新任务，或接着这条任务说"></textarea>
+          <button id="taskAdd" class="primary">发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="studiowrap" id="studioPanel" hidden>
+    <div class="studiobody" id="studioBody">
+      <div class="studiohost" id="studioHost"></div>
+      <iframe id="studioFrame" class="studioframe" src="about:blank" referrerpolicy="no-referrer" hidden></iframe>
+      <div class="studiofallback" id="studioFallback" hidden>
+        <div class="sftitle">内嵌浏览器没能起来</div>
+        <div class="sfsub">可以点下面按钮用系统浏览器打开</div>
+        <button class="primary" id="studioOpen2">打开 studio.stepx.com</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="chatwrap" id="chatPanel">
+    <div class="chathead">
+      <div>
+        <div class="chatname" id="chatTitle">选择会话</div>
+        <div class="chatsub" id="chatSub">左侧选择一台设备开始对话</div>
+      </div>
+    </div>
+    <div class="chat" id="chat"></div>
+    <div class="quickbar" id="quickChat">
+      <span class="quick">收到，谢谢</span>
+      <span class="quick">稍后回电</span>
+      <span class="quick">正在开会，稍后联系</span>
+      <span class="quick">文件请放桌面</span>
+      <span class="quick">我马上到</span>
+    </div>
+    <div class="quickbar agent" id="quickAgent" hidden>
+      <span class="cmd">在桌面新建一个叫周报的文件夹</span>
+      <span class="cmd">看看桌面上有什么</span>
+      <span class="cmd">在文档新建一个叫备忘.txt 的文件</span>
+      <span class="cmd">截图</span>
+      <span class="cmd">电脑状态</span>
+    </div>
+    <div class="composer" style="display:none">
+      <textarea id="input" rows="1" placeholder="输入消息，回车发送，Shift+回车换行"></textarea>
+      <button id="sendBtn" class="primary">发送</button>
+    </div>
+  </section>
+</div>
+
+<footer class="statusbar">
+  <span id="statusLeft">房间 -</span>
+  <span class="spacer"></span>
+  <span class="mono" id="statusRight">v0.5.0</span>
+</footer>
+
+  <section class="mirrorwrap" id="mirrorPanel" hidden>
+    <div class="mirrorhead" id="mirrorHead">
+      <span class="mirrorname" id="mirrorName">手机</span>
+      <span class="mirrorhint" id="mirrorHint"></span>
+      <button class="ghost" id="mirrorMin" title="最小化">—</button>
+      <button class="ghost" id="mirrorClose" title="关闭">×</button>
+    </div>
+    <div class="mirrorbody">
+      <img id="mirrorImg" alt="手机画面" draggable="false" />
+    </div>
+    <div class="mirrorfoot">
+      <button class="mkey" data-key="back">◁ 返回</button>
+      <button class="mkey" data-key="home">○ 主页</button>
+      <button class="mkey" data-key="recents">□ 多任务</button>
+    </div>
+    <div class="mirrorresize" id="mirrorResize" title="拖动调整大小"></div>
+  </section>
+
+<script src="/lunar.js"></script>
+<script src="link2-ui.js"></script>
+<script src="common.js"></script>
+<script src="desk.js"></script>
+  <script src="/im.js"></script>
+  <script src="/msg.js"></script>
+  <script src="/settings.js"></script>
+  <script src="/term.js"></script>
+  <script src="/brain.js"></script>
+</body>
+</html>

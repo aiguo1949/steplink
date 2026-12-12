@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0e1014" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>StepLink 手机端</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body class="mobile">
+<div class="m-wrap">
+  <div class="m-top">
+    <div>
+      <div class="m-title" id="mTitle">StepLink</div>
+      <div class="m-sub"><span class="dot off" id="mDot"></span> <span id="mConn">连接中</span> · <span class="m-room" id="mRoom">房间 -</span></div>
+    </div>
+    <span class="spacer"></span>
+    <button class="mini" id="mAgentMode">操作电脑：关</button>
+    <button class="mini" id="mJoin">换房间</button>
+  </div>
+
+  <div class="m-banner" id="mBanner">与电脑走同一房间号即可互通；外网时用服务器地址打开本页。</div>
+
+  <div class="m-body" id="mBody"></div>
+
+  <div class="m-quick" id="mQuickChat">
+    <span class="quick">收到</span>
+    <span class="quick">稍等我看下</span>
+    <span class="quick">文件已发</span>
+    <span class="quick">在路上了</span>
+    <span class="quick">马上处理</span>
+  </div>
+  <div class="m-quick agent" id="mQuickAgent" hidden>
+    <span class="cmd">新建文件夹</span>
+    <span class="cmd">看看桌面上有什么</span>
+    <span class="cmd">截图</span>
+    <span class="cmd">电脑状态</span>
+  </div>
+
+  <div class="m-tools">
+    <button id="mPhoto">发图片</button>
+    <button id="mFile">发文件</button>
+    <button id="mClip">发剪贴板</button>
+  </div>
+  <input type="file" id="mPhotoInput" accept="image/*" hidden />
+  <input type="file" id="mFileInput" hidden />
+
+  <div class="m-input">
+    <textarea id="mInput" rows="1" placeholder="说点什么…" autocomplete="off"></textarea>
+    <button id="mSend" class="primary">发</button>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="mobile.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+
+/* 设备列表（Amoo 任务二级菜单） */
+.devitem { cursor: pointer; }
+.devitem .tick { font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.devitem:hover { background: rgba(255,255,255,.05); }
+.taskwrap .taskinput { }
+
+/* 二级设备项与右键菜单 */
+.navitem.sub { padding-left: 26px; font-size: 13px; }
+.navitem.sub i { opacity: .5; }
+.navtag { margin-left: auto; font-size: 11px; color: #6f7787; }
+.navempty { padding: 6px 14px 6px 26px; font-size: 12px; color: #5f6878; }
+.ctxmenu {
+  position: fixed; z-index: 9999; min-width: 120px; padding: 4px;
+  background: #1b1f27; border: 1px solid #2c333f; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45);
+}
+.ctxitem { padding: 7px 12px; font-size: 13px; color: #d5dce8; border-radius: 6px; cursor: pointer; }
+.ctxitem:hover { background: #2a3140; }
+.imgbubble { padding: 6px; }

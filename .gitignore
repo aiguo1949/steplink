@@ -1,0 +1,25 @@
+.DS_Store
+Thumbs.db
+*.log
+*.bak
+*.bak_*
+*.tmp
+out/
+tmp/
+dist/
+build/
+
+# 构建产物
+*.apk
+*.idsig
+*.exe
+*.dll
+*.so
+*.jar
+*.class
+*.dex
+StepLink-Collector-v*
+
+# 本地配置（含设备号与密钥，千万别提交）
+config.json
+data/
