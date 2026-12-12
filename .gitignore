@@ -27,3 +27,7 @@ data/
 # 手机端构建依赖（这两个 jar 是编 APK 必需的）
 !android/libs/*.jar
 !android/libs/*.so
+
+# 构建时自动生成的签名密钥，绝不入库
+android/keystore/
+*.jks
