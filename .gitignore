@@ -23,3 +23,7 @@ StepLink-Collector-v*
 # 本地配置（含设备号与密钥，千万别提交）
 config.json
 data/
+
+# 手机端构建依赖（这两个 jar 是编 APK 必需的）
+!android/libs/*.jar
+!android/libs/*.so
